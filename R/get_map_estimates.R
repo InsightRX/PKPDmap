@@ -48,6 +48,12 @@
 #' lagtime), it is advised to use a non-gradient-based estimation method
 #' such as `Nelder-Mead` to avoid estimation failures.
 #' @param control list of options passed to `optim()` function
+#' @param retry if the optimizer does not report convergence, retry once from
+#' the same initial estimates with a different `optim()` method (`Nelder-Mead`,
+#' or `BFGS` if `method` is `Nelder-Mead`), and return the fit with the lowest
+#' objective function value. A warning is issued if the initial fit did not
+#' converge, also when the retry converged. Convergence status is returned in the `converged` element of the
+#' output object.
 #' @param allow_obs_before_dose allow observation before first dose?
 #' @param type estimation type, one of `"map"` (default), `"pls"`, or `"ls"`
 #' @param cols column names
@@ -129,7 +135,8 @@ get_map_estimates <- function(
                       verbose = FALSE,
                       A_init = NULL,
                       skip_hessian = FALSE,
-                      output_include = list(covariates = FALSE, parameters = FALSE)) {
+                      output_include = list(covariates = FALSE, parameters = FALSE),
+                      retry = TRUE) {
 
   type <- match.arg(type)
 
@@ -249,6 +256,8 @@ get_map_estimates <- function(
         optimizer = optimizer,
         control = control,
         skip_hessian = skip_hessian,
+        retry = retry,
+        verbose = verbose,
         data = list(
           data = data,
           sim_object = sim_object,
@@ -309,6 +318,8 @@ get_map_estimates <- function(
         optimizer = optimizer,
         control = control,
         skip_hessian = skip_hessian_mle,
+        retry = retry,
+        verbose = verbose,
         data = list(
           data = data,
           sim_object = sim_object,
@@ -347,6 +358,7 @@ get_map_estimates <- function(
   ## Create output object with individual parameters
   obj <- list(
     fit = fit, 
+    converged = fit$convergence == 0,
     mixture = mixture_obj,
     parameters = get_individual_parameters_from_fit(
       fit, 
