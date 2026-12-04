@@ -17,3 +17,8 @@ test_that("Computationally singular cov matrix returns NULL", {
   w_ipred <- c(2.81e-11, 2.21e-10, 1.03e-08, 1.29e+02, 1.38e+15)
   expect_null(get_mahalanobis(y, ipred, w_ipred, FALSE))
 })
+
+test_that("Missing predictions return NULL without warning", {
+  expect_silent(res <- get_mahalanobis(c(1, 2), NULL, NULL, FALSE))
+  expect_null(res)
+})
