@@ -51,8 +51,8 @@
 #' @param retry if the optimizer does not report convergence, retry once from
 #' the same initial estimates with a different `optim()` method (`Nelder-Mead`,
 #' or `BFGS` if `method` is `Nelder-Mead`), and return the fit with the lowest
-#' objective function value. A warning is issued if the returned fit did not
-#' converge. Convergence status is returned in the `converged` element of the
+#' objective function value. A warning is issued if the initial fit did not
+#' converge, also when the retry converged. Convergence status is returned in the `converged` element of the
 #' output object.
 #' @param allow_obs_before_dose allow observation before first dose?
 #' @param type estimation type, one of `"map"` (default), `"pls"`, or `"ls"`

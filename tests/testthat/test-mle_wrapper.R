@@ -38,6 +38,28 @@ test_that("mle_wrapper retries with another method and warns if still not conver
   expect_true(fit$value <= fit$retry$initial_value)
 })
 
+test_that("mle_wrapper warns when initial fit fails but retry converges", {
+  ## flat objective far from the optimum: BFGS crawls and hits `maxit`,
+  ## similar to https://github.com/InsightRX/PKPDmap/issues/65
+  flat <- function(a, b) {
+    log1p(a^2) + log1p(b^2)
+  }
+  expect_warning(
+    fit <- mle_wrapper(
+      flat,
+      start = c(a = 100, b = 100),
+      data = list(),
+      skip_hessian = TRUE
+    ),
+    "method `BFGS` did not converge \\(code 1, iteration limit `maxit` reached\\), but converged after retry with method `Nelder-Mead`"
+  )
+  expect_equal(fit$convergence, 0)
+  expect_equal(fit$method, "Nelder-Mead")
+  expect_equal(fit$retry$selected, "retry")
+  expect_true(fit$value < fit$retry$initial_value)
+  expect_equal(unname(fit$par), c(0, 0), tolerance = 1e-2)
+})
+
 test_that("mle_wrapper retries with BFGS when initial method is Nelder-Mead", {
   expect_warning(
     fit <- mle_wrapper(

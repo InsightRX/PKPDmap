@@ -15,12 +15,14 @@
 #' optimization once from the same initial estimates using a different method
 #' (`Nelder-Mead`, or `BFGS` if `method` already was `Nelder-Mead`). The fit
 #' with the lowest objective function value is returned. Information about the
-#' retry is stored in the `retry` element of the returned object.
+#' retry is stored in the `retry` element of the returned object. A warning is
+#' issued when the retry was needed, also if it converged.
 #' @param verbose show more output
 #'
 #' @returns The output object from the optimizer (e.g. `optim()`), with
 #' additional elements `method`, `coef`, `log_likelihood`, and optionally
-#' `hessian`, `vcov`, and `retry`. A warning is issued if the returned fit did
+#' `hessian`, `vcov`, and `retry`. A warning is issued if the initial fit did
+#' not converge, both when the retry converged and when the returned fit did
 #' not converge.
 #' 
 mle_wrapper <- function(minuslogl,
@@ -92,12 +94,24 @@ mle_wrapper <- function(minuslogl,
       initial_convergence = fit$convergence,
       selected = "initial"
     )
+    initial_fit <- fit
     if(!is.null(fit_retry) && is.finite(fit_retry$value) &&
        (!is.finite(fit$value) || fit_retry$value < fit$value)) {
       fit <- fit_retry
       retry_info$selected <- "retry"
     }
     fit$retry <- retry_info
+    if(retry_info$selected == "retry" && fit$convergence == 0) {
+      warning(
+        "Optimization with method `", method, "` did not converge (",
+        describe_convergence(initial_fit), "), but converged after retry ",
+        "with method `", retry_method, "` (objective function value ",
+        signif(fit$value, 5), " vs ", signif(initial_fit$value, 5),
+        "). This may indicate an issue with the input data, covariates, ",
+        "or model.",
+        call. = FALSE
+      )
+    }
   }
   if(fit$convergence != 0) {
     warning(

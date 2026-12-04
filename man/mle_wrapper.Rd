@@ -35,14 +35,16 @@ mle_wrapper(
 optimization once from the same initial estimates using a different method
 (`Nelder-Mead`, or `BFGS` if `method` already was `Nelder-Mead`). The fit
 with the lowest objective function value is returned. Information about the
-retry is stored in the `retry` element of the returned object.}
+retry is stored in the `retry` element of the returned object. A warning is
+issued when the retry was needed, also if it converged.}
 
 \item{verbose}{show more output}
 }
 \value{
 The output object from the optimizer (e.g. `optim()`), with
 additional elements `method`, `coef`, `log_likelihood`, and optionally
-`hessian`, `vcov`, and `retry`. A warning is issued if the returned fit did
+`hessian`, `vcov`, and `retry`. A warning is issued if the initial fit did
+not converge, both when the retry converged and when the returned fit did
 not converge.
 }
 \description{

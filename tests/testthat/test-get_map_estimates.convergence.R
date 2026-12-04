@@ -56,7 +56,10 @@ test_that("converged fit is flagged as converged without retry", {
 })
 
 test_that("non-converged BFGS fit is recovered by retry with Nelder-Mead (#65)", {
-  fit <- fit_vanco(35.4)
+  expect_warning(
+    fit <- fit_vanco(35.4),
+    "method `BFGS` did not converge \\(code 1, iteration limit `maxit` reached\\), but converged after retry with method `Nelder-Mead`"
+  )
   expect_true(fit$converged)
   expect_equal(fit$fit$retry$initial_method, "BFGS")
   expect_equal(fit$fit$retry$initial_convergence, 1)
