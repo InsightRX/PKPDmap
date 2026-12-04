@@ -11,7 +11,9 @@ mle_wrapper(
   optimizer = c("optim"),
   data = NULL,
   control = list(reltol = 1e-05),
-  skip_hessian = FALSE
+  skip_hessian = FALSE,
+  retry = TRUE,
+  verbose = FALSE
 )
 }
 \arguments{
@@ -28,6 +30,20 @@ mle_wrapper(
 \item{control}{additional parameters that control the optimization process.}
 
 \item{skip_hessian}{skip the calculation of the Hessian and variance-covariance matrix at the MAP estimates?}
+
+\item{retry}{if the optimizer does not report convergence, retry the
+optimization once from the same initial estimates using a different method
+(`Nelder-Mead`, or `BFGS` if `method` already was `Nelder-Mead`). The fit
+with the lowest objective function value is returned. Information about the
+retry is stored in the `retry` element of the returned object.}
+
+\item{verbose}{show more output}
+}
+\value{
+The output object from the optimizer (e.g. `optim()`), with
+additional elements `method`, `coef`, `log_likelihood`, and optionally
+`hessian`, `vcov`, and `retry`. A warning is issued if the returned fit did
+not converge.
 }
 \description{
 Originally the function used for this was bbmle::mle(), but that

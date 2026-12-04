@@ -37,7 +37,8 @@ get_map_estimates(
   verbose = FALSE,
   A_init = NULL,
   skip_hessian = FALSE,
-  output_include = list(covariates = FALSE, parameters = FALSE)
+  output_include = list(covariates = FALSE, parameters = FALSE),
+  retry = TRUE
 )
 }
 \arguments{
@@ -131,6 +132,13 @@ will be slightly slower.}
 \item{output_include}{passed to PKPDsim::sim_ode(), returns covariates and
 parameter values over time in return object. Only invoked if `residuals` 
 option is `TRUE`.}
+
+\item{retry}{if the optimizer does not report convergence, retry once from
+the same initial estimates with a different `optim()` method (`Nelder-Mead`,
+or `BFGS` if `method` is `Nelder-Mead`), and return the fit with the lowest
+objective function value. A warning is issued if the returned fit did not
+converge. Convergence status is returned in the `converged` element of the
+output object.}
 }
 \description{
 Get MAP estimates
