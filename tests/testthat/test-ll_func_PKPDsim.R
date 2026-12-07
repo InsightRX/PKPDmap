@@ -117,3 +117,41 @@ test_that("custom ll_func without `...` or `ll_cache` argument still works", {
   expect_identical(fit_custom$fit$par, fit_default$fit$par)
   expect_identical(fit_custom$fit$value, fit_default$fit$value)
 })
+
+test_that("ll_func_PKPDsim() works when all parameters are fixed (no etas)", {
+  t_obs <- c(2, 6, 11.5, 30)
+  dat <- data.frame(t = t_obs, y = c(1.5, 1.1, 0.4, 2), obs_type = 1)
+  sim_object <- make_sim_object(t_obs)
+  error <- list(prop = 0, add = 1)
+  args <- list(
+    data = dat,
+    sim_object = sim_object,
+    parameters = par_ll,
+    nonfixed = character(0),
+    error = error,
+    transf = function(x) x,
+    model = mod_ll,
+    omega_full = NULL,
+    omega_inv = NULL,
+    omega_eigen = NULL,
+    weights = rep(1, 4),
+    as_eta = c(),
+    censoring_idx = NULL,
+    censoring_label = NULL,
+    calc_ofv = calc_ofv_ls,
+    regimen = reg_ll,
+    steady_state_analytic = NULL,
+    include_omega = TRUE,
+    include_error = TRUE
+  )
+  cache <- new_ll_cache(
+    data = dat, transf = args$transf, error = error, weights = args$weights,
+    censoring_idx = NULL, censoring_label = NULL,
+    nonfixed = character(0), as_eta = c()
+  )
+  expect_identical(cache$eta_names, character(0))
+  ipred <- PKPDsim::sim_core(sim_object, ode = mod_ll, duplicate_t_obs = TRUE, lagtime = 0)$y
+  expected <- sum(calc_ofv_ls(dv = dat$y, ipred = ipred, res_sd = rep(1, 4), weights = rep(1, 4)))
+  expect_identical(do.call(ll_func_PKPDsim, args), expected)
+  expect_identical(do.call(ll_func_PKPDsim, c(args, ll_cache = cache)), expected)
+})

@@ -183,7 +183,7 @@ new_ll_cache <- function(
   as_eta
 ) {
   cache <- new.env(parent = emptyenv())
-  cache$eta_names <- paste0("eta", sprintf("%02d", seq_along(nonfixed)))
+  cache$eta_names <- sprintf("eta%02d", seq_along(nonfixed)) # character(0) if no etas
   cache$is_as_eta <- nonfixed %in% as_eta
   dv <- transf(data$y)
   obs_type <- data$obs_type
