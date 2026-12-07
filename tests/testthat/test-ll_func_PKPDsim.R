@@ -226,3 +226,59 @@ test_that("sim_ipred_core() matches sim_core() when model output is recycled", {
   expect_true(all(is.finite(res)))
   expect_identical(res, ref)
 })
+
+test_that("sim_ipred_core() matches sim_core() for named predictions", {
+  sim_object <- make_sim_object(c(2, 6, 11.5, 30))
+  mod_named <- function(...) {
+    tmp <- mod_ll(...)
+    names(tmp$obs) <- paste0("obs", seq_along(tmp$obs))
+    tmp
+  }
+  attributes(mod_named) <- attributes(mod_ll)
+  ref <- PKPDsim::sim_core(sim_object, ode = mod_named, duplicate_t_obs = TRUE, lagtime = 0)$y
+  cache <- new.env(parent = emptyenv())
+  expect_identical(sim_ipred_core(sim_object, mod_named, lagtime = 0, ll_cache = cache), ref)
+})
+
+test_that("all supplied etas enter the prior, also beyond length(nonfixed)", {
+  t_obs <- c(2, 6, 11.5, 30)
+  dat <- data.frame(t = t_obs, y = c(1.5, 1.1, 0.4, 2), obs_type = 1)
+  sim_object <- make_sim_object(t_obs)
+  omega <- matrix(c(0.1, 0.02, 0.02, 0.2), 2, 2)
+  error <- list(prop = 0.1, add = 0.1)
+  ofv <- ll_func_PKPDsim(
+    data = dat,
+    sim_object = sim_object,
+    parameters = par_ll,
+    nonfixed = "CL",
+    eta01 = 0.1,
+    eta02 = -0.2,
+    error = error,
+    transf = function(x) x,
+    model = mod_ll,
+    omega_full = omega,
+    omega_inv = solve(omega),
+    omega_eigen = sum(log(eigen(omega)$values)),
+    weights = rep(1, 4),
+    censoring_idx = NULL,
+    censoring_label = NULL,
+    calc_ofv = calc_ofv_map,
+    regimen = reg_ll,
+    steady_state_analytic = NULL,
+    include_omega = TRUE,
+    include_error = TRUE
+  )
+  sim_object$p$CL <- par_ll$CL * exp(0.1)
+  ipred <- PKPDsim::sim_core(sim_object, ode = mod_ll, duplicate_t_obs = TRUE, lagtime = 0)$y
+  expected <- sum(calc_ofv_map(
+    eta = matrix(c(0.1, -0.2), nrow = 1),
+    omega = omega,
+    omega_inv = solve(omega),
+    omega_eigen = sum(log(eigen(omega)$values)),
+    dv = dat$y,
+    ipred = ipred,
+    res_sd = sqrt(error$prop^2 * ipred^2 + error$add^2),
+    weights = rep(1, 4)
+  ))
+  expect_identical(ofv, expected)
+})

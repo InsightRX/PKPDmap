@@ -137,7 +137,16 @@ ll_func_PKPDsim <- function(
   ## Note: the round trip through character (15 significant digits) is kept
   ## for backwards compatibility of results, the prior term has always been
   ## calculated from these rounded etas.
-  et <- et_list[et_list != ""]
+  ## All supplied etas enter the prior, also any beyond `length(nonfixed)`.
+  ## Which etas are supplied is determined once per cache (i.e. per fit).
+  if(is.null(ll_cache$eta_prior_names)) {
+    et_all <- mget(eta_arg_names, envir = environment())
+    ll_cache$eta_prior_names <- eta_arg_names[
+      !vapply(et_all, identical, logical(1), quote(expr = ))
+    ]
+  }
+  et <- mget(ll_cache$eta_prior_names, envir = environment())
+  et <- et[et != ""]
   et <- as.numeric(as.character(et))
   ofv <- calc_ofv(
     eta = matrix(et, nrow=1),
@@ -160,6 +169,9 @@ ll_func_PKPDsim <- function(
   }
   sum(ofv)
 }
+
+## Names of the eta arguments of `ll_func_PKPDsim()`
+eta_arg_names <- sprintf("eta%02d", 1:24)
 
 #' Create cache of iteration-invariant quantities for `ll_func_PKPDsim()`
 #'
@@ -230,8 +242,11 @@ sim_ipred_core <- function(sim_object, ode, lagtime, ll_cache) {
   )
   ## If the output vectors are not of equal length, follow the exact behavior
   ## of `PKPDsim::sim_core()` (recycling via data.frame()), without caching.
+  ## Also when predictions are not a plain vector (e.g. named, matrix, or
+  ## data.frame), as data.frame() may normalize those.
   n_out <- length(tmp$time)
-  if(length(tmp$obs) != n_out || length(tmp$obs_type) != n_out) {
+  if(length(tmp$obs) != n_out || length(tmp$obs_type) != n_out ||
+     !is.atomic(tmp$obs) || !is.null(attributes(tmp$obs))) {
     out <- data.frame(t = tmp$time, y = tmp$obs, obs_type = tmp$obs_type)
     idx <- match(
       paste(sim_object$obs_type, round(sim_object$t_obs, 6), sep = "_"),
