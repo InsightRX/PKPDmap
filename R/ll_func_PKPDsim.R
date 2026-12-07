@@ -65,7 +65,7 @@ ll_func_PKPDsim <- function(
   omega_eigen,
   sig,
   weights,
-  as_eta,
+  as_eta = NULL,
   censoring_idx,
   censoring_label,
   iov_bins,

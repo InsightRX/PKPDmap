@@ -155,3 +155,58 @@ test_that("ll_func_PKPDsim() works when all parameters are fixed (no etas)", {
   expect_identical(do.call(ll_func_PKPDsim, args), expected)
   expect_identical(do.call(ll_func_PKPDsim, c(args, ll_cache = cache)), expected)
 })
+
+test_that("ll_func_PKPDsim() can be called directly without `as_eta`", {
+  t_obs <- c(2, 6, 11.5, 30)
+  dat <- data.frame(t = t_obs, y = c(1.5, 1.1, 0.4, 2), obs_type = 1)
+  omega <- matrix(c(0.1, 0.02, 0.02, 0.2), 2, 2)
+  args <- list(
+    data = dat,
+    sim_object = make_sim_object(t_obs),
+    parameters = par_ll,
+    nonfixed = c("CL", "V"),
+    eta01 = 0.1,
+    eta02 = -0.2,
+    error = list(prop = 0.1, add = 0.1),
+    transf = function(x) x,
+    model = mod_ll,
+    omega_full = omega,
+    omega_inv = solve(omega),
+    omega_eigen = sum(log(eigen(omega)$values)),
+    weights = rep(1, 4),
+    censoring_idx = NULL,
+    censoring_label = NULL,
+    calc_ofv = calc_ofv_map,
+    regimen = reg_ll,
+    steady_state_analytic = NULL,
+    include_omega = TRUE,
+    include_error = TRUE
+  )
+  ofv <- do.call(ll_func_PKPDsim, args)
+  expect_true(is.finite(ofv))
+  expect_identical(ofv, do.call(ll_func_PKPDsim, c(args, list(as_eta = NULL))))
+})
+
+test_that("cache is not injected into custom ll_func with own `ll_cache` argument", {
+  seen <- new.env()
+  seen$n_calls <- 0
+  seen$n_cache <- 0
+  ll_custom <- function(..., ll_cache = NULL) {
+    seen$n_calls <- seen$n_calls + 1
+    if(!is.null(ll_cache)) seen$n_cache <- seen$n_cache + 1
+    ll_func_PKPDsim(...)
+  }
+  dat <- data.frame(t = c(2, 6, 11.5, 30), y = c(1.5, 1.1, 0.4, 2))
+  fit <- get_map_estimates(
+    parameters = par_ll,
+    model = mod_ll,
+    regimen = reg_ll,
+    omega = c(0.1, 0.02, 0.2),
+    error = list(prop = 0.1, add = 0.1),
+    data = dat,
+    ll_func = ll_custom
+  )
+  expect_false(inherits(fit, "error"))
+  expect_true(seen$n_calls > 0)
+  expect_identical(seen$n_cache, 0)
+})

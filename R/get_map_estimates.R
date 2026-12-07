@@ -234,10 +234,10 @@ get_map_estimates <- function(
 
   ## Quantities in the likelihood that don't change between iterations are
   ## calculated once and stored in a cache (see `new_ll_cache()`). Only passed
-  ## to likelihood functions that explicitly accept it, so custom `ll_func`s
-  ## without a `ll_cache` (or `...`) argument keep working.
+  ## to the built-in likelihood function, custom `ll_func`s are called with
+  ## the same arguments as before.
   ll_extra <- list()
-  if("ll_cache" %in% names(formals(ll_func))) {
+  if(identical(ll_func, ll_func_PKPDsim)) {
     ll_extra$ll_cache <- new_ll_cache(
       data = data,
       transf = transf,
