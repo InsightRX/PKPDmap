@@ -14,6 +14,13 @@
 #' @param steady_state_analytic list object with settings for steady state MAP estimation.
 #' @param include_omega include omega in calculation of OFV?
 #' @param include_error include residual error in calculation of OFV?
+#' @param ll_cache optional environment created by `new_ll_cache()` holding
+#'   quantities that do not change between iterations (transformed DV,
+#'   censoring splits, residual error components) and a cache for the
+#'   observation index into the simulation output. Pass the same environment
+#'   to every iteration of a fit to avoid recomputing these. If `NULL`
+#'   (default), a fresh cache is created on each call, which gives identical
+#'   results but no speed-up.
 #' @param eta01 eta1 
 #' @param eta02 eta2 
 #' @param eta03 eta3 
@@ -70,15 +77,29 @@ ll_func_PKPDsim <- function(
   include_omega,
   include_error,
   verbose = FALSE,
+  ll_cache = NULL,
   ...) {
+  if(is.null(ll_cache)) {
+    ll_cache <- new_ll_cache(
+      data = data,
+      transf = transf,
+      error = error,
+      weights = weights,
+      censoring_idx = censoring_idx,
+      censoring_label = censoring_label,
+      nonfixed = nonfixed,
+      as_eta = as_eta
+    )
+  }
+  ## Collect etas supplied by the optimizer (always the first n etas, in order)
+  et_list <- mget(ll_cache$eta_names, envir = environment())
   par <- parameters
-  p <- as.list(match.call())
-  for(i in seq(nonfixed)) {
+  for(i in seq_along(nonfixed)) {
     key <- nonfixed[i]
-    if(key %in% p$as_eta) {
-      par[[key]] <- p[[(paste0("eta", sprintf("%02d", i)))]]
+    if(ll_cache$is_as_eta[i]) {
+      par[[key]] <- et_list[[i]]
     } else {
-      par[[key]] <- par[[key]] * exp(p[[(paste0("eta", sprintf("%02d", i)))]])
+      par[[key]] <- par[[key]] * exp(et_list[[i]])
     }
   }
   sim_object$p <- par
@@ -96,42 +117,37 @@ ll_func_PKPDsim <- function(
     )
     sim_object$design <- sim_object$design[sim_object$design$t >= regimen$dose_times[1],]
   }
-  ipred <- transf(PKPDsim::sim_core(
+  ipred <- transf(sim_ipred_core(
     sim_object,
     ode = model,
-    duplicate_t_obs = TRUE,
-    t_init = t_init,
-    lagtime = lagtime
-  )$y)
-  dv <- transf(data$y)
-  obs_type <- data$obs_type
+    lagtime = lagtime,
+    ll_cache = ll_cache
+  ))
   ofv_cens <- NULL
   if(!is.null(censoring_idx)) {
-    cens <- data[[censoring_label]][censoring_idx] # if <0 then LLOQ, if >0 ULOQ
-    cens <- ifelse(cens > 0, -1, 1)
     ipred_cens <- ipred[censoring_idx]
     ipred <- ipred[!censoring_idx]
-    obs_type_cens <- obs_type[censoring_idx]
-    obs_type <- obs_type[!censoring_idx]
-    dv_cens <- dv[censoring_idx]
-    dv <- dv[!censoring_idx]
-    weights_cens <- weights[censoring_idx]
-    weights <- weights[!censoring_idx]
-    res_sd_cens <- sqrt(error$prop[obs_type_cens]^2*ipred_cens^2 + error$add[obs_type_cens]^2)
-    ofv_cens <- -2 * stats::pnorm((dv_cens - ipred_cens) * cens, 0, res_sd_cens, log=TRUE) * weights_cens
+    res_sd_cens <- sqrt(ll_cache$prop2_cens*ipred_cens^2 + ll_cache$add2_cens)
+    ofv_cens <- -2 * stats::pnorm(
+      (ll_cache$dv_cens - ipred_cens) * ll_cache$cens,
+      0, res_sd_cens, log=TRUE
+    ) * ll_cache$weights_cens
   }
-  res_sd <- sqrt(error$prop[obs_type]^2*ipred^2 + error$add[obs_type]^2)
-  et <- mget(objects()[grep("^eta", objects())])
-  et <- as.numeric(as.character(et[et != ""]))
+  res_sd <- sqrt(ll_cache$prop2*ipred^2 + ll_cache$add2)
+  ## Note: the round trip through character (15 significant digits) is kept
+  ## for backwards compatibility of results, the prior term has always been
+  ## calculated from these rounded etas.
+  et <- et_list[et_list != ""]
+  et <- as.numeric(as.character(et))
   ofv <- calc_ofv(
     eta = matrix(et, nrow=1),
     omega = omega_full,
     omega_inv = omega_inv,
     omega_eigen = omega_eigen,
-    dv = dv,
+    dv = ll_cache$dv,
     ipred = ipred,
     res_sd = res_sd,
-    weights = weights,
+    weights = ll_cache$weights,
     include_omega = include_omega,
     include_error = include_error)
   ofv <- c(ofv, ofv_cens)
@@ -143,4 +159,87 @@ ll_func_PKPDsim <- function(
     cat(paste0("OFV\t: [", paste(signif(sum(ofv),5), collapse=", "), "]\n"))
   }
   sum(ofv)
+}
+
+#' Create cache of iteration-invariant quantities for `ll_func_PKPDsim()`
+#'
+#' Computes once per fit the quantities in the likelihood function that do not
+#' depend on the etas, so they don't need to be recomputed at every iteration
+#' of the optimizer. The returned environment also stores the index of the
+#' observations in the simulation output (see `sim_ipred_core()`).
+#'
+#' @inheritParams ll_func_PKPDsim
+#'
+#' @returns environment
+#' @keywords internal
+new_ll_cache <- function(
+  data,
+  transf,
+  error,
+  weights,
+  censoring_idx,
+  censoring_label,
+  nonfixed,
+  as_eta
+) {
+  cache <- new.env(parent = emptyenv())
+  cache$eta_names <- paste0("eta", sprintf("%02d", seq_along(nonfixed)))
+  cache$is_as_eta <- nonfixed %in% as_eta
+  dv <- transf(data$y)
+  obs_type <- data$obs_type
+  if(!is.null(censoring_idx)) {
+    cens <- data[[censoring_label]][censoring_idx] # if <0 then LLOQ, if >0 ULOQ
+    cache$cens <- ifelse(cens > 0, -1, 1)
+    obs_type_cens <- obs_type[censoring_idx]
+    obs_type <- obs_type[!censoring_idx]
+    cache$dv_cens <- dv[censoring_idx]
+    dv <- dv[!censoring_idx]
+    cache$weights_cens <- weights[censoring_idx]
+    weights <- weights[!censoring_idx]
+    cache$prop2_cens <- error$prop[obs_type_cens]^2
+    cache$add2_cens <- error$add[obs_type_cens]^2
+  }
+  cache$dv <- dv
+  cache$weights <- weights
+  cache$prop2 <- error$prop[obs_type]^2
+  cache$add2 <- error$add[obs_type]^2
+  cache
+}
+
+#' Simulate individual predictions at the observations
+#'
+#' Equivalent to `PKPDsim::sim_core(sim_object, ode, duplicate_t_obs = TRUE,
+#' lagtime = lagtime)$y`, but avoids creating a data.frame and re-matching the
+#' observations to the simulation output in each iteration. The match index
+#' is stored in `ll_cache` and only recomputed when the output times or
+#' observation types of the simulation change.
+#'
+#' @inheritParams ll_func_PKPDsim
+#' @param ode PKPDsim model
+#'
+#' @returns numeric vector of predictions
+#' @keywords internal
+sim_ipred_core <- function(sim_object, ode, lagtime, ll_cache) {
+  tmp <- ode(
+    A = sim_object$A_init,
+    design = sim_object$design,
+    par = sim_object$p,
+    iov_bins = sim_object$iov_bins,
+    lagtime = lagtime,
+    step_size = sim_object$int_step_size
+  )
+  if(!(identical(tmp$time, ll_cache$idx_time) &&
+       identical(tmp$obs_type, ll_cache$idx_obs_type) &&
+       identical(sim_object$t_obs, ll_cache$idx_t_obs) &&
+       identical(sim_object$obs_type, ll_cache$idx_obs_type_obs))) {
+    ll_cache$idx <- match(
+      paste(sim_object$obs_type, round(sim_object$t_obs, 6), sep = "_"),
+      paste(tmp$obs_type, round(tmp$time, 6), sep = "_")
+    )
+    ll_cache$idx_time <- tmp$time
+    ll_cache$idx_obs_type <- tmp$obs_type
+    ll_cache$idx_t_obs <- sim_object$t_obs
+    ll_cache$idx_obs_type_obs <- sim_object$obs_type
+  }
+  tmp$obs[ll_cache$idx]
 }

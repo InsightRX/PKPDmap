@@ -1,0 +1,89 @@
+mod_ll <- PKPDsim::new_ode_model("pk_1cmt_iv")
+par_ll <- list(CL = 5, V = 50)
+reg_ll <- PKPDsim::new_regimen(amt = 100, interval = 12, n = 3, type = "infusion", t_inf = 1)
+
+make_sim_object <- function(t_obs, obs_type = rep(1, length(t_obs)), model = mod_ll) {
+  suppressMessages(
+    PKPDsim::sim(
+      ode = model,
+      parameters = par_ll,
+      regimen = reg_ll,
+      t_obs = t_obs,
+      obs_type = obs_type,
+      only_obs = TRUE,
+      checks = FALSE,
+      n_ind = 1,
+      t_max = max(t_obs) + 1,
+      return_design = TRUE
+    )
+  )
+}
+
+test_that("sim_ipred_core() matches PKPDsim::sim_core()", {
+  # includes a duplicated observation time
+  sim_object <- make_sim_object(c(2, 6, 6, 11.5, 30))
+  cache <- new.env(parent = emptyenv())
+  ref <- PKPDsim::sim_core(sim_object, ode = mod_ll, duplicate_t_obs = TRUE, lagtime = 0)$y
+  expect_identical(sim_ipred_core(sim_object, mod_ll, lagtime = 0, ll_cache = cache), ref)
+  expect_false(is.null(cache$idx))
+
+  # cached index reused for new parameters
+  sim_object$p$CL <- 8
+  ref2 <- PKPDsim::sim_core(sim_object, ode = mod_ll, duplicate_t_obs = TRUE, lagtime = 0)$y
+  expect_identical(sim_ipred_core(sim_object, mod_ll, lagtime = 0, ll_cache = cache), ref2)
+
+  # index recomputed when the design changes
+  sim_object2 <- make_sim_object(c(1, 3, 20))
+  ref3 <- PKPDsim::sim_core(sim_object2, ode = mod_ll, duplicate_t_obs = TRUE, lagtime = 0)$y
+  expect_identical(sim_ipred_core(sim_object2, mod_ll, lagtime = 0, ll_cache = cache), ref3)
+})
+
+test_that("ll_func_PKPDsim() gives identical OFV with and without ll_cache", {
+  t_obs <- c(2, 6, 11.5, 30)
+  dat <- data.frame(t = t_obs, y = c(1.5, 1.1, 0.4, 2), obs_type = 1, cens = c(0, 0, 0, -1))
+  sim_object <- make_sim_object(t_obs)
+  omega <- matrix(c(0.1, 0.02, 0.02, 0.2), 2, 2)
+  for(cens_idx in list(NULL, dat$cens != 0)) {
+    for(as_eta in list(c(), "CL")) {
+      args <- list(
+        data = dat,
+        sim_object = sim_object,
+        parameters = par_ll,
+        nonfixed = c("CL", "V"),
+        eta01 = 0.123456789012345678,
+        eta02 = -0.2,
+        error = list(prop = 0.1, add = 0.1),
+        transf = function(x) x,
+        model = mod_ll,
+        omega_full = omega,
+        omega_inv = solve(omega),
+        omega_eigen = sum(log(eigen(omega)$values)),
+        weights = c(1, 0.5, 1, 1),
+        as_eta = as_eta,
+        censoring_idx = cens_idx,
+        censoring_label = "cens",
+        calc_ofv = calc_ofv_map,
+        regimen = reg_ll,
+        steady_state_analytic = NULL,
+        include_omega = TRUE,
+        include_error = TRUE
+      )
+      cache <- new_ll_cache(
+        data = dat,
+        transf = args$transf,
+        error = args$error,
+        weights = args$weights,
+        censoring_idx = cens_idx,
+        censoring_label = "cens",
+        nonfixed = args$nonfixed,
+        as_eta = as_eta
+      )
+      ofv_nocache <- do.call(ll_func_PKPDsim, args)
+      ofv_cache1 <- do.call(ll_func_PKPDsim, c(args, ll_cache = cache))
+      ofv_cache2 <- do.call(ll_func_PKPDsim, c(args, ll_cache = cache))
+      expect_true(is.finite(ofv_nocache))
+      expect_identical(ofv_cache1, ofv_nocache)
+      expect_identical(ofv_cache2, ofv_nocache)
+    }
+  }
+})

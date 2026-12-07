@@ -232,6 +232,19 @@ get_map_estimates <- function(
     )
   })
 
+  ## Quantities in the likelihood that don't change between iterations are
+  ## calculated once and stored in a cache (see `new_ll_cache()`).
+  ll_cache <- new_ll_cache(
+    data = data,
+    transf = transf,
+    error = error,
+    weights = weights,
+    censoring_idx = censoring_idx,
+    censoring_label = censoring,
+    nonfixed = omega$nonfixed,
+    as_eta = as_eta
+  )
+
   mixture_obj <- NULL
   if(!is.null(attr(model, "mixture"))) {
     mixture <- attr(model, "mixture")
@@ -275,7 +288,8 @@ get_map_estimates <- function(
           steady_state_analytic = steady_state_analytic,
           include_omega = include_omega,
           include_error = include_error,
-          verbose = verbose
+          verbose = verbose,
+          ll_cache = ll_cache
         )
       )
       ofvs <- c(ofvs, fits[[i]]$log_likelihood)
@@ -335,7 +349,8 @@ get_map_estimates <- function(
           steady_state_analytic = steady_state_analytic,
           include_omega = include_omega,
           include_error = include_error,
-          verbose = verbose
+          verbose = verbose,
+          ll_cache = ll_cache
         )
       )
     }, error = function(e) {
