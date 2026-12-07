@@ -228,6 +228,17 @@ sim_ipred_core <- function(sim_object, ode, lagtime, ll_cache) {
     lagtime = lagtime,
     step_size = sim_object$int_step_size
   )
+  ## If the output vectors are not of equal length, follow the exact behavior
+  ## of `PKPDsim::sim_core()` (recycling via data.frame()), without caching.
+  n_out <- length(tmp$time)
+  if(length(tmp$obs) != n_out || length(tmp$obs_type) != n_out) {
+    out <- data.frame(t = tmp$time, y = tmp$obs, obs_type = tmp$obs_type)
+    idx <- match(
+      paste(sim_object$obs_type, round(sim_object$t_obs, 6), sep = "_"),
+      paste(out$obs_type, round(out$t, 6), sep = "_")
+    )
+    return(out$y[idx])
+  }
   if(!(identical(tmp$time, ll_cache$idx_time) &&
        identical(tmp$obs_type, ll_cache$idx_obs_type) &&
        identical(sim_object$t_obs, ll_cache$idx_t_obs) &&

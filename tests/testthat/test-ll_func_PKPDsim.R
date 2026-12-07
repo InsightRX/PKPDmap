@@ -210,3 +210,19 @@ test_that("cache is not injected into custom ll_func with own `ll_cache` argumen
   expect_true(seen$n_calls > 0)
   expect_identical(seen$n_cache, 0)
 })
+
+test_that("sim_ipred_core() matches sim_core() when model output is recycled", {
+  sim_object <- make_sim_object(c(2, 6, 11.5, 30))
+  ## model returning a single (constant) prediction for all output times
+  mod_const <- function(...) {
+    tmp <- mod_ll(...)
+    tmp$obs <- 1.23
+    tmp
+  }
+  attributes(mod_const) <- attributes(mod_ll)
+  ref <- PKPDsim::sim_core(sim_object, ode = mod_const, duplicate_t_obs = TRUE, lagtime = 0)$y
+  cache <- new.env(parent = emptyenv())
+  res <- sim_ipred_core(sim_object, mod_const, lagtime = 0, ll_cache = cache)
+  expect_true(all(is.finite(res)))
+  expect_identical(res, ref)
+})
