@@ -87,3 +87,33 @@ test_that("ll_func_PKPDsim() gives identical OFV with and without ll_cache", {
     }
   }
 })
+
+test_that("custom ll_func without `...` or `ll_cache` argument still works", {
+  ## Same likelihood as ll_func_PKPDsim, but with an explicit argument list
+  ## (no `...`, no `ll_cache`), as a custom likelihood function might have.
+  fmls <- formals(ll_func_PKPDsim)
+  fmls <- fmls[!names(fmls) %in% c("...", "ll_cache")]
+  fmls <- c(fmls, alist(t_obs = , weight_prior = ))
+  env <- new.env(parent = asNamespace("PKPDmap"))
+  env$ll_cache <- NULL
+  ll_custom <- function() NULL
+  formals(ll_custom) <- fmls
+  body(ll_custom) <- body(ll_func_PKPDsim)
+  environment(ll_custom) <- env
+  expect_false("ll_cache" %in% names(formals(ll_custom)))
+
+  dat <- data.frame(t = c(2, 6, 11.5, 30), y = c(1.5, 1.1, 0.4, 2))
+  args <- list(
+    parameters = par_ll,
+    model = mod_ll,
+    regimen = reg_ll,
+    omega = c(0.1, 0.02, 0.2),
+    error = list(prop = 0.1, add = 0.1),
+    data = dat
+  )
+  fit_default <- do.call(get_map_estimates, args)
+  fit_custom <- do.call(get_map_estimates, c(args, ll_func = ll_custom))
+  expect_false(inherits(fit_custom, "error"))
+  expect_identical(fit_custom$fit$par, fit_default$fit$par)
+  expect_identical(fit_custom$fit$value, fit_default$fit$value)
+})
