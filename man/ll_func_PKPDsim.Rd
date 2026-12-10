@@ -42,7 +42,7 @@ ll_func_PKPDsim(
   omega_eigen,
   sig,
   weights,
-  as_eta,
+  as_eta = NULL,
   censoring_idx,
   censoring_label,
   iov_bins,
@@ -54,6 +54,7 @@ ll_func_PKPDsim(
   include_omega,
   include_error,
   verbose = FALSE,
+  ll_cache = NULL,
   ...
 )
 }
@@ -161,6 +162,14 @@ numeric vector, or vector of parameters.}
 \item{include_error}{include residual error in calculation of OFV?}
 
 \item{verbose}{show more output}
+
+\item{ll_cache}{optional environment created by `new_ll_cache()` holding
+quantities that do not change between iterations (transformed DV,
+censoring splits, residual error components) and a cache for the
+observation index into the simulation output. Pass the same environment
+to every iteration of a fit to avoid recomputing these. If `NULL`
+(default), a fresh cache is created on each call, which gives identical
+results but no speed-up.}
 
 \item{...}{passed on to PKPDsim}
 }
