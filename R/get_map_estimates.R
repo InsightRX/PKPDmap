@@ -52,8 +52,14 @@
 #' the same initial estimates with a different `optim()` method (`Nelder-Mead`,
 #' or `BFGS` if `method` is `Nelder-Mead`), and return the fit with the lowest
 #' objective function value. A warning is issued if the initial fit did not
-#' converge, also when the retry converged. Convergence status is returned in the `converged` element of the
-#' output object.
+#' converge, also when the retry converged. Convergence status is returned in
+#' the `converged` element of the output object. For mixture models, each
+#' mixture group is fitted (and, if needed, retried) separately, so the warning
+#' can be issued once per group, including for groups that are not selected.
+#' `converged` only reflects the fit for the selected group. Note that a group
+#' that did not converge may have an objective function value that is too high,
+#' and therefore a mixture probability that is too low, which can affect which
+#' group is selected.
 #' @param allow_obs_before_dose allow observation before first dose?
 #' @param type estimation type, one of `"map"` (default), `"pls"`, or `"ls"`
 #' @param cols column names

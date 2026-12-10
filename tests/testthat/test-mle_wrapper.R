@@ -33,9 +33,10 @@ test_that("mle_wrapper retries with another method and warns if still not conver
   expect_equal(fit$retry$initial_method, "BFGS")
   expect_equal(fit$retry$method, "Nelder-Mead")
   expect_equal(fit$retry$initial_convergence, 1)
-  expect_true(fit$retry$selected %in% c("initial", "retry"))
+  expect_equal(fit$retry$selected, "retry")
+  expect_equal(fit$method, "Nelder-Mead")
   ## lowest objective function value is returned
-  expect_true(fit$value <= fit$retry$initial_value)
+  expect_true(fit$value < fit$retry$initial_value)
 })
 
 test_that("mle_wrapper warns when initial fit fails but retry converges", {
@@ -48,8 +49,7 @@ test_that("mle_wrapper warns when initial fit fails but retry converges", {
     fit <- mle_wrapper(
       flat,
       start = c(a = 100, b = 100),
-      data = list(),
-      skip_hessian = TRUE
+      data = list()
     ),
     "method `BFGS` did not converge \\(code 1, iteration limit `maxit` reached\\), but converged after retry with method `Nelder-Mead`"
   )
@@ -58,9 +58,13 @@ test_that("mle_wrapper warns when initial fit fails but retry converges", {
   expect_equal(fit$retry$selected, "retry")
   expect_true(fit$value < fit$retry$initial_value)
   expect_equal(unname(fit$par), c(0, 0), tolerance = 1e-2)
+  ## Hessian and vcov are calculated at the estimates from the retry. At the
+  ## optimum the Hessian is 2 * I, while at the initial fit it is near-zero.
+  expect_equal(unname(fit$hessian), 2 * diag(2), tolerance = 1e-3)
+  expect_equal(unname(fit$vcov), diag(2), tolerance = 1e-3)
 })
 
-test_that("mle_wrapper retries with BFGS when initial method is Nelder-Mead", {
+test_that("mle_wrapper keeps initial fit when retry with BFGS is worse", {
   expect_warning(
     fit <- mle_wrapper(
       rosenbrock,
@@ -74,6 +78,40 @@ test_that("mle_wrapper retries with BFGS when initial method is Nelder-Mead", {
   )
   expect_equal(fit$retry$initial_method, "Nelder-Mead")
   expect_equal(fit$retry$method, "BFGS")
+  ## retry ends up at a higher objective function value, so is not used
+  expect_equal(fit$retry$selected, "initial")
+  expect_equal(fit$method, "Nelder-Mead")
+  expect_equal(fit$value, fit$retry$initial_value)
+})
+
+test_that("mle_wrapper keeps initial fit when retry throws an error", {
+  ## Fails for the small finite-difference steps that only BFGS takes, so the
+  ## initial Nelder-Mead fit is unaffected but the retry with BFGS errors.
+  start <- c(a = -1.2, b = 1)
+  fails_for_bfgs <- function(a, b) {
+    step <- abs(c(a, b) - start)
+    if (any(step > 0 & step < 0.01)) stop("retry error")
+    rosenbrock(a, b)
+  }
+  expect_message(
+    expect_warning(
+      fit <- mle_wrapper(
+        fails_for_bfgs,
+        start = start,
+        method = "Nelder-Mead",
+        data = list(),
+        control = list(maxit = 3),
+        skip_hessian = TRUE,
+        verbose = TRUE
+      ),
+      "Optimization did not converge \\(method `Nelder-Mead`"
+    ),
+    "Retry failed: retry error"
+  ) |> suppressMessages()
+  expect_equal(fit$retry$method, "BFGS")
+  expect_equal(fit$retry$selected, "initial")
+  expect_equal(fit$method, "Nelder-Mead")
+  expect_equal(fit$value, fit$retry$initial_value)
 })
 
 test_that("mle_wrapper does not retry when retry = FALSE", {
