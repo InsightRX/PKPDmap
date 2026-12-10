@@ -232,6 +232,9 @@ new_ll_cache <- function(
 #' @returns numeric vector of predictions
 #' @keywords internal
 sim_ipred_core <- function(sim_object, ode, lagtime, ll_cache) {
+  ## NOTE: for speed, this duplicates the `ode()` call and the observation
+  ## matching from `PKPDsim::sim_core()`. Keep in sync with PKPDsim.
+  ## TODO: consolidate when PKPDsim and PKPDmap are merged.
   tmp <- ode(
     A = sim_object$A_init,
     design = sim_object$design,
