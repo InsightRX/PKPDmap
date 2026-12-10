@@ -232,6 +232,24 @@ get_map_estimates <- function(
     )
   })
 
+  ## Quantities in the likelihood that don't change between iterations are
+  ## calculated once and stored in a cache (see `new_ll_cache()`). Only passed
+  ## to the built-in likelihood function, custom `ll_func`s are called with
+  ## the same arguments as before.
+  ll_extra <- list()
+  if(identical(ll_func, ll_func_PKPDsim)) {
+    ll_extra$ll_cache <- new_ll_cache(
+      data = data,
+      transf = transf,
+      error = error,
+      weights = weights,
+      censoring_idx = censoring_idx,
+      censoring_label = censoring,
+      nonfixed = omega$nonfixed,
+      as_eta = as_eta
+    )
+  }
+
   mixture_obj <- NULL
   if(!is.null(attr(model, "mixture"))) {
     mixture <- attr(model, "mixture")
@@ -249,7 +267,7 @@ get_map_estimates <- function(
         optimizer = optimizer,
         control = control,
         skip_hessian = skip_hessian,
-        data = list(
+        data = c(list(
           data = data,
           sim_object = sim_object,
           parameters = par_mix,
@@ -276,7 +294,7 @@ get_map_estimates <- function(
           include_omega = include_omega,
           include_error = include_error,
           verbose = verbose
-        )
+        ), ll_extra)
       )
       ofvs <- c(ofvs, fits[[i]]$log_likelihood)
     }
@@ -309,7 +327,7 @@ get_map_estimates <- function(
         optimizer = optimizer,
         control = control,
         skip_hessian = skip_hessian_mle,
-        data = list(
+        data = c(list(
           data = data,
           sim_object = sim_object,
           parameters = parameters,
@@ -336,7 +354,7 @@ get_map_estimates <- function(
           include_omega = include_omega,
           include_error = include_error,
           verbose = verbose
-        )
+        ), ll_extra)
       )
     }, error = function(e) {
        return(e)
