@@ -6,7 +6,12 @@
 #' @param ltbs logical indicating whether both sides should be log transformed
 #'
 get_mahalanobis <- function(y, ipred, w_ipred, ltbs = FALSE){
-  
+
+  ## no predictions available, e.g. when `residuals = FALSE`
+  if (length(ipred) == 0 || length(w_ipred) == 0) {
+    return(NULL)
+  }
+
   if (length(w_ipred) == 1) {
     use_cov <- w_ipred ** 2
   } else {
